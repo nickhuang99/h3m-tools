@@ -1,0 +1,22 @@
+{
+ "maps_read": 2596,
+ "maps_missing": 6,
+ "missing": [
+  "Златосердие.h3m",
+  "ThingДl-Tol.h3m",
+  "Оборона Ченстоховы (Rus).h3m",
+  "Umarі krуl... Niech їyje krуl!.h3m",
+  "Рождение Демоницы.h3m",
+  "666 v 1.1 Вторжение..h3m"
+ ],
+ "segments_total": 131460,
+ "unique_foreign": 15692,
+ "chars": 1941901,
+ "kinds_unique": {
+  "WE": 11368,
+  "RU": 2363,
+  "CHINESE": 1692,
+  "UNSURE": 19,
+  "NOCYR": 250
+ }
+}
