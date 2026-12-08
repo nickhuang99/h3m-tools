@@ -61,15 +61,27 @@ Three counting attempts on this corpus, in order, each refuted by measurement:
 
 1. Strict UTF-8 with `errors='replace'`: `zh=5,064` — wrong by ~185x. h3mtxt emits
    raw GBK bytes for Chinese text; UTF-8 drops them to `U+FFFD`.
-2. Whole-map GBK-first: `zh=955,245` — also wrong. A German map's `ü` (`0xFC`) is
+2. Whole-map GBK-first: `zh=935,995` — also wrong. This is the corpus total from the
+   historical `baseline-4457-v2-GBK.json`: every string decoded as GBK with
+   `errors='replace'`, ideographs `[\u4e00-\u9fff]` (no CJK punctuation). A German
+   map's `ü` (`0xFC`) is
    read by GBK as the Chinese character `黶` (`zh=1`), where cp1251 reads `ü` (`zh=0`).
    One JSON mixes cp936 / cp1251 / Latin-1 / ASCII; a single codepage cannot be right.
-3. **v3, the current criterion (per-string):** split each JSON into UTF-8-decodable
-   runs and runs of consecutive illegal bytes; for each illegal run try both GBK and
-   cp1251, pick the reading with fewer replacement characters and more produced
-   letters, and if it stays ambiguous classify as `west` (never count it as Chinese).
-   Verified: `(Coop) Die Insel.h3m` → `zh=0` (German no longer misread); 血生.h3m →
-   `zh=47,946` (real Chinese not lost).
+3. **v3, the current criterion (per-string):** classify each JSON string by its raw
+   bytes — cp1251 if it reads as lowercase Cyrillic, cp936 if GBK reads it as CJK
+   with even-length high-byte runs, otherwise `west`; an ambiguous string is booked
+   to the corpus prior (cp936) with the rival reading carried separately. The exact
+   predicate lives in `census_h3m.py:classify()` — cite that function, not a prose
+   paraphrase. **Do not use replacement-character count to choose between GBK and
+   cp1251:** measured, both decodings of a misread Western string yield **zero**
+   U+FFFD, so that test cannot separate them. A rare-ideograph heuristic
+   (`U+9E00–U+9FFF`) catches German `ü→黶` but was measured to **miss** French and
+   Spanish accents (`château→鈚`, `föhn→鰄`, `piñata→馻` all fall in the common-ideograph
+   range), so it is not the criterion either. Verified single-file samples:
+   `(Coop) Die Insel.h3m` → `zh=0` (German no longer misread); `血生.h3m` →
+   `zh=47,946` (real Chinese retained). **These are two single-file checks, not a
+   corpus total** — no full-run v3 figure is published yet; do not fill one in until
+   the per-string scan finishes.
 
 **Two numbers agreeing is not evidence.** An earlier `zh=5,064` and an independent
 worker's `5,049` matched digit-for-digit — because both shared the same broken
@@ -77,7 +89,8 @@ UTF-8 premise. When two binaries report the same figure, first ask whether they
 share a decoding layer or assumption.
 
 **Pin the parser binary.** h3mtxt `47c2ed48` writes illegal bytes as literal
-`\udcNN` escapes (69,591 in this corpus), preserving byte identity, so decoding is
+`\udcNN` escapes (**69,591 in the single file 血生.h3m** — not a corpus total),
+preserving byte identity, so decoding is
 not guesswork. Declare the exact parser binary (md5) in any measurement report.
 `census_test.py` pins every threshold above (cp936 dialect, German umlauts, CJK
 punctuation, the ambiguous short-string case, and that a scan writes nothing into

@@ -130,6 +130,26 @@ def german_is_not_russian(v):
 
 
 @arm
+def known_chinese_is_not_zero(v):
+    """Positive counterpart to german_is_not_russian: a real cp936 map must count.
+
+    The German arm alone ("German reads as zero") is not enough — an implementation
+    that reports zero for EVERY map passes it. 血生.h3m is the known-answer sample
+    measured at zh≈47,946 (v3, single file); an all-zero classifier fails here.
+    """
+    p = os.path.join(MAPS, '血生.h3m')
+    if not os.path.exists(p):
+        print('  SKIP zh-positive arm (no local corpus)')
+        return 0
+    r = C.scan(p)
+    ok = r['zh'] > 40000
+    if v or not ok:
+        print('  %s 血生.h3m zh=%d ru=%d (want zh>40000)'
+              % ('ok ' if ok else 'BAD', r['zh'], r['ru']))
+    return not ok
+
+
+@arm
 def scanning_writes_nothing_into_the_maps_dir(v):
     """The install is read-only source material: byte-identical afterwards."""
     src = os.path.join(MAPS, 'Gold.h3m')
