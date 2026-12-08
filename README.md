@@ -47,17 +47,45 @@ that reason, and the content gate is the one that can fail on a byte.
 
 ## Residual census — measure the corpus, not the log
 
-`census_h3m.py` is the one tool that answers "how much untranslated text is left".
+`census_v9.py` is the one tool that answers "how much untranslated text is left".
 It is not part of the write-back pipeline (it writes nothing), and it must be the
-tool a re-translation job is planned against:
+tool a re-translation job is planned against. Its criterion is four stdlib steps:
+export the map through the pinned `h3mtxt` binary, restore every `\udcNN` escape
+to its raw byte, GBK-decode with `errors='replace'`, then count contiguous
+`[\u4e00-\u9fff]` runs of length >= 2. Length >= 2 is deliberate: an isolated
+ideograph is almost always a Western letter misread through GBK (`château→鈚`,
+`müsst→黶`, `piñata→馻`), so v9 is biased low — a green result is trustworthy.
+The parser binary is pinned by md5; report it next to any number from this tool.
 
 ```bash
-python3 census_h3m.py "<maps-dir>" --out rows.json --tsv residual.tsv --jobs 24
-python3 census_test.py          # its own arms; the six corpus arms SKIP without the install
+python3 census_v9.py "<maps-dir>" --out rows.json --jobs 16
+python3 census_v9.py "<map.h3m>"   # single map: print its zh count
+python3 census_v9.py --selftest    # 7 arms incl. both byte-carrier binaries, no args
+python3 census_test.py             # v3 arms; its six corpus arms SKIP without the install
 ```
 
+**Full v9 census (2026-12-09, pinned parser md5 `4a77b5dc58bd9d33d338c6deff85716e`,
+4,457 maps)** — measured in `census-v8-results.json`, re-derive with the command
+above (do not copy the figures without the md5):
+
+| metric | value |
+|---|---|
+| files / parse-ok / parse-fail | 4,457 / 4,456 / 1 |
+| dirty maps (`zh > 0`) | 508 |
+| total Chinese ideographs | 952,132 |
+| Russian ideographs | 0 |
+| official maps / official dirty | 2,241 / 4 |
+
+By mtime: the 553 maps installed on 2026-12-08 carry **946,320 of 952,132
+ideographs (99.4%)** across 492 dirty maps; the 2026-12-07 batch is 1,576 / 11 /
+5,601; the 2,180 official 2026-02-22 maps are 4 dirty / 209 zh. The official maps
+are the built-in negative control: the old whole-map GBK criterion flagged 147+5
+of them dirty, v9 flags 4+0. Ground-truth files: `baseline-4457-v9-FINAL.json` /
+`todo-508-v9-FINAL.json` in `/home/nick/workspace/h3m-i18n/`. The full run measured
+`ru_total=0`: what earlier criteria called "Russian" was a double-decode artifact.
+
 **Codepage is a per-string property — never decode a whole map with one codepage.**
-Three counting attempts on this corpus, in order, each refuted by measurement:
+Four counting attempts on this corpus, in order, each refuted by the next:
 
 1. Strict UTF-8 with `errors='replace'`: `zh=5,064` — wrong by ~185x. h3mtxt emits
    raw GBK bytes for Chinese text; UTF-8 drops them to `U+FFFD`.
@@ -67,7 +95,7 @@ Three counting attempts on this corpus, in order, each refuted by measurement:
    map's `ü` (`0xFC`) is
    read by GBK as the Chinese character `黶` (`zh=1`), where cp1251 reads `ü` (`zh=0`).
    One JSON mixes cp936 / cp1251 / Latin-1 / ASCII; a single codepage cannot be right.
-3. **v3, the current criterion (per-string):** classify each JSON string by its raw
+3. **v3 (per-string dialect guess, superseded):** classify each JSON string by its raw
    bytes — cp1251 if it reads as lowercase Cyrillic, cp936 if GBK reads it as CJK
    with even-length high-byte runs, otherwise `west`; an ambiguous string is booked
    to the corpus prior (cp936) with the rival reading carried separately. The exact
@@ -79,9 +107,15 @@ Three counting attempts on this corpus, in order, each refuted by measurement:
    Spanish accents (`château→鈚`, `föhn→鰄`, `piñata→馻` all fall in the common-ideograph
    range), so it is not the criterion either. Verified single-file samples:
    `(Coop) Die Insel.h3m` → `zh=0` (German no longer misread); `血生.h3m` →
-   `zh=47,946` (real Chinese retained). **These are two single-file checks, not a
-   corpus total** — no full-run v3 figure is published yet; do not fill one in until
-   the per-string scan finishes.
+   `zh=47,946` (real Chinese retained). v3 was never run to a published corpus
+   total; its per-string dialect guess was superseded by v9, whose byte-carrier
+   restoration is simpler and reproducible across three pinned binaries.
+4. **v9, the current criterion** — see the full figures and the tool at the top of
+   this section. The decisive correction over v2 is `\udcNN` restoration plus the
+   `len >= 2` run filter: the official-map negative control drops from 147+5 false
+   dirty maps to 4+0, and 血生 reads `zh=47,820` (not v3's `47,946`, not v2's whole-map
+   total). On this binary family, skipping the `\udcNN` restoration collapses 血生
+   to `zh=5,916` — pinned by `census_v9.py --selftest`.
 
 **Two numbers agreeing is not evidence.** An earlier `zh=5,064` and an independent
 worker's `5,049` matched digit-for-digit — because both shared the same broken
