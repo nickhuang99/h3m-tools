@@ -47,7 +47,8 @@ Full result this criterion produced (2026-12-09, 4,457 maps):
 USAGE
   python3 census_v9.py <maps-dir> [--out rows.json] [--jobs 16]
   python3 census_v9.py <map.h3m>                # single map: print its zh count
-  python3 census_v9.py --selftest               # 4 known maps, no args needed
+  python3 census_v9.py --selftest               # 7 arms, no args needed
+  python3 census_v9.py --control                # official-map negative control (full scan)
 """
 import argparse
 import hashlib
@@ -119,15 +120,20 @@ def selftest(v):
     """Four known maps + the parser pin + the skip-restore trap."""
     md5 = parser_md5()
     bad = 0
+    ran = 0
+    skipped = 0
     ok = md5 == EXPECTED_MD5
     bad += not ok
+    ran += 1
     print('  %s parser md5=%s (want %s)'
           % ('ok ' if ok else 'BAD', md5, EXPECTED_MD5))
     for f, want in KNOWN.items():
         p = os.path.join(MAPS, f)
         if not os.path.exists(p):
             print('  SKIP %-28s (no local corpus)' % f)
+            skipped += 1
             continue
+        ran += 1
         r = scan(p)
         ok = r['zh'] == want and r['st'] == 'ok'
         bad += not ok
@@ -140,6 +146,7 @@ def selftest(v):
     # the default binary has 0 escapes and still counts 血生 correctly.
     p = os.path.join(MAPS, '血生.h3m')
     if os.path.exists(p):
+        ran += 1
         raw = subprocess.run([H3MTXT, p, '/dev/stdout'], capture_output=True).stdout
         n_esc = len(ESCAPE.findall(raw))
         ok = n_esc == 0 and scan(p)['zh'] == KNOWN['血生.h3m']
@@ -152,6 +159,7 @@ def selftest(v):
     # 5916; with it 47820. Skip if that build is not installed.
     carrier = '/home/nick/workspace/h3m-i18n/h3mtxt-fork/build-native/src/h3mtxt/h3mtxt'
     if os.path.exists(carrier) and os.path.exists(p):
+        ran += 1
         raw = subprocess.run([carrier, p, '/dev/stdout'], capture_output=True).stdout
         naive = count_zh_no_restore(raw)
         fixed = count_zh(raw)[0]
@@ -161,7 +169,32 @@ def selftest(v):
             print('  %s carrier binary: skip-restore=%d restore=%d '
                   '(want 5916 / 47820)'
                   % ('ok ' if ok else 'BAD', naive, fixed))
+    print('  %d arm(s) run, %d skipped, %d failure(s)'
+          % (ran, skipped, bad))
     return bad
+
+
+def control(v):
+    """Negative control: official maps (mtime 2026-02-22) must be <= 5 dirty.
+
+    The whole-map GBK criterion false-flagged 147 of the 2,180; v9 must flag
+    <= 5. Full directory scan (~157 s), so it is a separate mode, not --selftest.
+    """
+    if not os.path.isdir(MAPS):
+        print('  SKIP control: no local corpus at %s' % MAPS)
+        return 0
+    paths = [os.path.join(MAPS, f) for f in os.listdir(MAPS)
+             if f.lower().endswith('.h3m')]
+    with Pool(os.cpu_count()) as pool:
+        rows = pool.map(scan, paths, chunksize=8)
+    official = [r for r in rows if r.get('mtime') == '2026-02-22']
+    dirty = sum(1 for r in official if r['zh'] > 0 or r['ru'] > 0)
+    print('  official maps (mtime 2026-02-22): %d total, %d dirty '
+          '(v2 whole-GBK flagged 147; v9 must be <= 5)'
+          % (len(official), dirty))
+    ok = len(official) >= 2000 and dirty <= 5
+    print('  %s control' % ('ok ' if ok else 'BAD'))
+    return 0 if ok else 1
 
 
 def main(argv=None):
@@ -170,12 +203,15 @@ def main(argv=None):
     ap.add_argument('--out', help='write per-map rows as JSON')
     ap.add_argument('--jobs', type=int, default=16)
     ap.add_argument('--selftest', action='store_true')
+    ap.add_argument('--control', action='store_true',
+                    help='official-map negative control (full scan, ~157 s)')
     ap.add_argument('-v', action='store_true')
     a = ap.parse_args(argv)
 
+    if a.control:
+        return control(a.v)
     if a.selftest:
         bad = selftest(a.v)
-        print('\n%d selftest failure(s)' % bad)
         return 1 if bad else 0
     if not a.maps:
         ap.error('give a maps directory, a single .h3m, or --selftest')

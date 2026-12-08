@@ -61,7 +61,8 @@ The parser binary is pinned by md5; report it next to any number from this tool.
 python3 census_v9.py "<maps-dir>" --out rows.json --jobs 16
 python3 census_v9.py "<map.h3m>"   # single map: print its zh count
 python3 census_v9.py --selftest    # 7 arms incl. both byte-carrier binaries, no args
-python3 census_test.py             # v3 arms; its six corpus arms SKIP without the install
+python3 census_v9.py --control     # official-map negative control (full scan, ~157 s)
+python3 census_test.py             # 8 arms, all run without a corpus install (v3 thresholds)
 ```
 
 **Full v9 census (2026-12-09, pinned parser md5 `4a77b5dc58bd9d33d338c6deff85716e`,
@@ -79,10 +80,15 @@ above (do not copy the figures without the md5):
 By mtime: the 553 maps installed on 2026-12-08 carry **946,320 of 952,132
 ideographs (99.4%)** across 492 dirty maps; the 2026-12-07 batch is 1,576 / 11 /
 5,601; the 2,180 official 2026-02-22 maps are 4 dirty / 209 zh. The official maps
-are the built-in negative control: the old whole-map GBK criterion flagged 147+5
-of them dirty, v9 flags 4+0. Ground-truth files: `baseline-4457-v9-FINAL.json` /
-`todo-508-v9-FINAL.json` in `/home/nick/workspace/h3m-i18n/`. The full run measured
-`ru_total=0`: what earlier criteria called "Russian" was a double-decode artifact.
+are the built-in negative control: they contain no Chinese by design, and the
+whole-map GBK criterion false-flagged **147 of the 2,180 (2026-02-22) + 5 of the
+61 (2026-01-16)** = 152 maps, while v9 flags only 4 + 0. With a 2,180-map sample
+this is stronger evidence than any hand-built sample; `census_v9.py --control`
+pins it as a full-scan negative control (official 2026-02-22 batch dirty <= 5),
+kept separate from the fast 7-arm `--selftest`.
+Ground-truth files: `baseline-4457-v9-FINAL.json` / `todo-508-v9-FINAL.json` in
+`/home/nick/workspace/h3m-i18n/`. The full run measured `ru_total=0`: what earlier
+criteria called "Russian" was a double-decode artifact.
 
 **Codepage is a per-string property — never decode a whole map with one codepage.**
 Four counting attempts on this corpus, in order, each refuted by the next:
